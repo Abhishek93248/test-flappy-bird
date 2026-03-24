@@ -214,6 +214,8 @@ function App() {
     playerY: GAME_HEIGHT / 2,
     health: MAX_HEALTH,
     matchScore: 0,
+    smoothPower: 0,
+    smoothMatch: 0,
     resolvedObstacleIds: {},
   })
 
@@ -286,6 +288,8 @@ function App() {
       playerY: GAME_HEIGHT / 2,
       health: MAX_HEALTH,
       matchScore: 0,
+      smoothPower: 0,
+      smoothMatch: 0,
       resolvedObstacleIds: {},
     }
 
@@ -342,11 +346,13 @@ function App() {
       const adjustedGate = 0.0015 / micSensitivity
       const adjustedRange = 0.032 / micSensitivity
       const normalizedPower = clamp((rms - adjustedGate) / adjustedRange, 0, 1)
-      setVoicePower(Math.round(normalizedPower * 100))
+      stateRef.current.smoothPower += (normalizedPower - stateRef.current.smoothPower) * 0.2
+      const smoothPower = stateRef.current.smoothPower
+      setVoicePower(Math.round(smoothPower * 100))
 
       // Bird always moves when you make voice input.
-      if (normalizedPower > 0.008) {
-        stateRef.current.velocityY -= 1150 * micSensitivity * normalizedPower * dt
+      if (smoothPower > 0.008) {
+        stateRef.current.velocityY -= 950 * micSensitivity * smoothPower * dt
       }
 
       const beatPhase = (songMs % BEAT_INTERVAL_MS) / BEAT_INTERVAL_MS
@@ -363,15 +369,17 @@ function App() {
       }
 
       const matchScore = 0.6 * pitchCloseness + 0.4 * rhythmCloseness
-      stateRef.current.matchScore = matchScore
-      setMatchPercent(Math.round(matchScore * 100))
+      stateRef.current.smoothMatch += (matchScore - stateRef.current.smoothMatch) * 0.18
+      const smoothMatch = stateRef.current.smoothMatch
+      stateRef.current.matchScore = smoothMatch
+      setMatchPercent(Math.round(smoothMatch * 100))
 
       // Bonus lift when tone+rhythm align with backing track.
-      stateRef.current.velocityY -= 1750 * micSensitivity * matchScore * normalizedPower * dt
+      stateRef.current.velocityY -= 1300 * micSensitivity * smoothMatch * smoothPower * dt
 
-      if (matchScore > 0.75 && normalizedPower > 0.12) {
+      if (smoothMatch > 0.75 && smoothPower > 0.12) {
         setLatestJudgement('Great match! Tone + rhythm synced.')
-      } else if (normalizedPower > 0.03) {
+      } else if (smoothPower > 0.03) {
         setLatestJudgement('Keep singing. Match the target tone and beat for smoother flight.')
       } else {
         setLatestJudgement('Increase voice power to control flight.')
@@ -379,6 +387,7 @@ function App() {
     }
 
     stateRef.current.velocityY += GRAVITY * dt
+    stateRef.current.velocityY *= 0.96
     setPlayerY((prevY) => {
       let nextY = prevY + stateRef.current.velocityY * dt
       if (nextY < PLAYER_RADIUS) {
@@ -623,7 +632,7 @@ function App() {
       </section>
 
       <footer className="tips">
-        <strong>Control tip:</strong> even soft singing should work now; aim for voice power above 3-5%.
+        <strong>Control tip:</strong> controls are smoothed now. Hold a steady tone for easiest rhythm flight.
       </footer>
     </main>
   )
